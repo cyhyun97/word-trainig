@@ -2,6 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>단어 연습</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="parents-192.png"><meta name="theme-color" content="#11695a">
 <meta name="claude:search" content="사진을 보고 이름을 말하는 단어 연습 앱. 관리 화면에서 사진과 단어를 넣고, 평가한 뒤 결과별로 모아 연습한다. 큰 글씨와 큰 버튼의 사진 낱말 카드.">
 <style>
 :root{--bg:#f3f7f6;--card:#fff;--ink:#12303a;--sub:#4d666e;--go:#11695a;--on:#fff;--line:#bfd2cf;--warn:#9b3d24;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -73,8 +74,8 @@ if(then)later(next,4000)}
 function home(){const n=ready().length,g=k=>ready().filter(w=>!w.ctl&&(!k||w.r===k));
 view(`<h1>단어 연습</h1><p class="w">${warn}</p>${n?"":"<p>먼저 <b>관리</b>에서 사진을 넣어 주세요.</p>"}
 ${["c","b","d"].map(k=>g(k).length?btn("go",`${L[k][0]} 단어 연습 (${g(k).length})`,"p",k):"").join("")}
-${g().length?btn("go","전체에서 5개 연습","",""):""}${n?btn("test",`평가하기 (${n}개)`):""}${btn("rec","기록","s")}${btn("adm","관리","s")}`,
-{go:k=>practice(mix(g(k)).slice(0,5)),test:()=>test(mix(ready()),0,[]),rec:records,adm:admin})}
+${g().length?btn("go","전체에서 5개 연습","",""):""}${n?btn("test",`평가하기 (${n}개)`):""}${inst?btn("inst","📲 앱 설치","p"):""}${btn("rec","기록","s")}${btn("adm","관리","s")}`,
+{go:k=>practice(mix(g(k)).slice(0,5)),test:()=>test(mix(ready()),0,[]),rec:records,adm:admin,inst:async()=>{inst.prompt();inst=null;home()}})}
 function test(q,i,res){if(i>=q.length)return finish(res);const w=q[i];let t0=0,done=false;
 view(`<small>${i+1} / ${q.length}</small><img class="big" src="${w.img}" alt="연습 사진"><div id="bar"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("ok","이름을 말함","p")}${btn("c","설명만 함")}${btn("d","대답 못함")}<input id="other" placeholder="대신 말한 단어">${btn("stop","그만하기","s")}`,
 {ok:()=>mark(t0&&Date.now()-t0>5000?"b":"a"),c:()=>mark("c"),d:()=>mark("d"),stop:home});
@@ -89,8 +90,8 @@ function step(q,i){if(i>=q.length)return view(`<h1>오늘 연습을 마쳤어요
 const [w,recall]=q[i];const next=()=>step(q,i+1);
 const ok=()=>{$("#dots").textContent=w.n;later(next,2200)};
 const full=()=>{const hear=()=>listen(w,{ok});
-view(`<img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><div id="mic" class="mic">듣고 따라 하세요</div><p id="heard"></p>${btn("h","글자 수 힌트")}${btn("t","글자 보기")}${btn("n","이름 듣기")}${btn("x","설명 듣기")}${btn("next","다음","p")}${btn("home","그만하기","s")}`,
-{h:()=>dots(w),t:()=>$("#dots").textContent=w.n,n:()=>say(w.n,hear),x:()=>say(w.d,hear),next,home});say(w.n,hear)};
+view(`<img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("h","글자 수 힌트")}${btn("t","글자 보기")}${btn("n","이름 듣기")}${btn("x","설명 듣기")}${btn("next","다음","p")}${btn("home","그만하기","s")}`,
+{h:()=>dots(w),t:()=>$("#dots").textContent=w.n,n:()=>say(w.n,hear),x:()=>say(w.d,hear),next,home});hear()};
 if(!recall)return full();
 view(`<h1>이건 뭘까요?</h1><img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("h","글자 수 힌트")}${btn("help","알려 주세요")}${btn("next","다음","p")}${btn("home","그만하기","s")}`,
 {h:()=>dots(w),help:full,next,home});listen(w,{ok})}
@@ -116,5 +117,7 @@ if(!q.empty){S.words=q.docs.map(d=>d.data());S.hist=h.exists?h.data().list:[];sy
 function start(){if(!CFG||!window.firebase)return home();firebase.initializeApp(CFG);const auth=firebase.auth();
 auth.onAuthStateChanged(u=>{if(u){fs=firebase.firestore();return pull()}
 view(`<h1>가족 로그인</h1><input id="em" type="email" placeholder="이메일"><input id="pw" type="password" placeholder="비밀번호"><p class="w" id="m"></p>${btn("in","로그인","p")}`,{in:()=>auth.signInWithEmailAndPassword($("#em").value.trim(),$("#pw").value).catch(()=>$("#m").textContent="로그인하지 못했어요")})})}
-load();
+let inst;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();inst=e;if($('[data-a="adm"]'))home()});
+if(/KAKAOTALK/i.test(navigator.userAgent))location.href="kakaotalk://web/openExternal?url="+encodeURIComponent(location.href);else load();
 </script></body></html>
