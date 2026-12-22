@@ -77,18 +77,24 @@ wait?setTimeout(speak,400):speak();
 setTimeout(()=>{if(!on)tell("소리가 시작되지 않았어요. 크롬에서 열고 음량을 확인하세요");next()},5000)}
 const SND=[[784,0],[988,.09],[1175,.18],[1568,.27,.5]];
 function chime(){try{ac.resume();SND.forEach(([f,at,l=.35])=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type="triangle";o.frequency.value=f;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.4,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+l);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+l)})}catch(e){}}
-function home(){const n=ready().length,g=k=>ready().filter(w=>!w.ctl&&(!k||w.r===k));
+let review=false;
+const DAY=864e5,due=()=>ready().filter(w=>!w.ctl&&w.hid&&Date.now()-w.hid>=14*DAY);
+function judge(id,ok){const w=S.words.find(x=>x.id===id);if(!w||w.ctl)return;const d=new Date().toDateString();
+if(w.hid){if(!ok){w.hid=0;w.log=[{d,o:0}]}else if(Date.now()-w.hid>=14*DAY)w.hid=Date.now();return}
+w.log=w.log||[];if(w.log.some(x=>x.d===d))return;w.log=[...w.log,{d,o:ok?1:0}].slice(-10);
+if(w.log.length>=5&&w.log.filter(x=>x.o).length/w.log.length>=.9)w.hid=Date.now()}
+function home(){const n=ready().length,g=k=>ready().filter(w=>!w.ctl&&!w.hid&&(!k||w.r===k));
 view(`<h1>단어 연습</h1><p class="w">${warn}</p>${n?"":"<p>먼저 <b>관리</b>에서 사진을 넣어 주세요.</p>"}
 ${["c","b","d"].map(k=>g(k).length?btn("go",`${L[k][0]} 단어 연습 (${g(k).length})`,"p",k):"").join("")}
-${g().length?btn("go","전체에서 5개 연습","",""):""}${n?btn("test",`평가하기 (${n}개)`):""}${inst?btn("inst","📲 앱 설치","p"):""}${btn("rec","기록","s")}${btn("adm","관리","s")}`,
-{go:k=>practice(mix(g(k)).slice(0,5)),test:()=>test(mix(ready()),0,[]),rec:records,adm:admin,inst:async()=>{inst.prompt();inst=null;home()}})}
+${g().length?btn("go","전체에서 5개 연습","",""):""}${n?btn("test",`평가하기 (${n}개)`):""}${due().length?btn("rv",`숨긴 단어 확인 (${due().length}개)`):""}${inst?btn("inst","📲 앱 설치","p"):""}${btn("rec","기록","s")}${btn("adm","관리","s")}`,
+{go:k=>practice(mix(g(k)).slice(0,5)),test:()=>{review=false;test(mix(ready()),0,[])},rv:()=>{review=true;test(mix(due()),0,[])},rec:records,adm:admin,inst:async()=>{inst.prompt();inst=null;home()}})}
 function test(q,i,res){if(i>=q.length)return finish(res);const w=q[i];let t0=0,done=false;
 view(`<small>${i+1} / ${q.length}</small><img class="big" src="${w.img}" alt="연습 사진"><div id="bar"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("ok","이름을 말함","p")}${btn("c","설명만 함")}${btn("d","대답 못함")}<input id="other" placeholder="대신 말한 단어">${btn("stop","그만하기","s")}`,
 {ok:()=>mark(t0&&Date.now()-t0>5000?"b":"a"),c:()=>mark("c"),d:()=>mark("d"),stop:home});
 listen(w,{start:t=>{t0=t;$("#app").className="run"},no:x=>$("#other").value=x,ok:ms=>{const k=ms<=5000?"a":"b";done=true;push1(k);later(()=>test(q,i+1,res),1800)}});
 function push1(k){res.push({id:w.id,n:w.n,k,o:$("#other").value.trim(),ctl:!!w.ctl})}
 function mark(k){if(done)return;done=true;push1(k);test(q,i+1,res)}}
-function finish(res){res.forEach(r=>{const w=S.words.find(x=>x.id===r.id);if(w)w.r=r.k});S.hist.unshift({d:new Date().toLocaleDateString("ko-KR"),res});save();records()}
+function finish(res){res.forEach(r=>{const w=S.words.find(x=>x.id===r.id);if(w){w.r=r.k;judge(r.id,r.k==="a")}});if(!review)S.hist.unshift({d:new Date().toLocaleDateString("ko-KR"),res});save();records()}
 function sum(a){return a.length?`${a.reduce((s,r)=>s+L[r.k][1],0)} / ${a.length*2}점`:"없음"}
 function records(){view(`<h1>기록</h1>${S.hist.map(h=>`<p><b>${h.d}</b><br>연습 단어 ${sum(h.res.filter(r=>!r.ctl))}<br>비교 단어 ${sum(h.res.filter(r=>r.ctl))}</p>${Object.keys(L).map(k=>{const x=h.res.filter(r=>r.k===k);return x.length?`<p><small>${L[k][0]}: ${x.map(r=>esc(r.n)+(r.o?` (→${esc(r.o)})`:"")).join(", ")}</small></p>`:""}).join("")}<hr>`).join("")||"<p>아직 평가 기록이 없어요.</p>"}${btn("home","처음으로","p")}`,{home})}
 function practice(list){const q=[];for(let i=0;i<list.length;i+=3){const c=list.slice(i,i+3);c.forEach(w=>q.push([w,0]));mix(c).forEach(w=>q.push([w,1]))}step(q,0)}
@@ -114,12 +120,12 @@ const j=JSON.parse(r.response.text());if(!$("#d")||$("#n").value.trim()!==n)retu
 catch(e){if($("#m"))$("#m").textContent="자동 채우기 실패: "+String(e.message||e).slice(0,160)}}
 function photo(f){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const s=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*s;c.height=im.height*s;c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.8))};im.onerror=no;im.src=u})}
 function admin(){view(`<h1>관리</h1>${btn("home","처음으로","s")}${btn("edit","새 단어 추가","p","")}
-${S.words.map(w=>`<div class="row">${w.img?`<img src="${w.img}" alt="">`:"<i></i>"}<div>${esc(w.n)}<br><small>${w.g}순위${w.ctl?", 비교용":""}${w.r?", "+L[w.r][0]:""}${w.img?"":", 사진 필요"}</small></div>${btn("edit","고치기","",w.id)}</div>`).join("")}`,{home,edit})}
+${S.words.map(w=>`<div class="row">${w.img?`<img src="${w.img}" alt="">`:"<i></i>"}<div>${esc(w.n)}<br><small>${w.g}순위${w.ctl?", 비교용":""}${w.r?", "+L[w.r][0]:""}${w.hid?", 숨김":w.log?`, 정답 ${w.log.filter(x=>x.o).length}/${w.log.length}`:""}${w.img?"":", 사진 필요"}</small></div>${btn("edit","고치기","",w.id)}</div>`).join("")}`,{home,edit})}
 function edit(id){const w=S.words.find(x=>x.id===id)||{id:"w"+Date.now(),n:"",d:"",g:1};let img=w.img,armed=false;
 view(`<h1>${w.n?"단어 고치기":"새 단어"}</h1><label>사진<input type="file" accept="image/*" id="f"></label><img class="big" id="pv" alt="선택한 사진" ${img?`src="${img}"`:"hidden"}>
 <label>단어<input id="n" value="${esc(w.n)}"></label>${btn("ai","✨ 자동 채우기")}<label>같은 답으로 인정할 말 (쉼표로 구분)<input id="al" value="${esc(w.al??ALIAS[w.n]??"")}"></label><label>뜻 설명<textarea id="d" rows="3">${esc(w.d)}</textarea></label><label>순위<input id="g" type="number" min="1" max="2" value="${w.g}"></label>
-<p><label><input type="checkbox" id="c" ${w.ctl?"checked":""}>비교용 (평가만 하고 연습하지 않음)</label></p><p class="w" id="m"></p>${btn("ok","저장","p")}${btn("back","취소","s")}${w.n?btn("del","삭제","s"):""}`,
-{ai:()=>fill(),back:admin,ok:()=>{const n=$("#n").value.trim();if(!n)return $("#m").textContent="단어를 적어 주세요";Object.assign(w,{n,al:$("#al").value.trim(),d:$("#d").value.trim(),g:$("#g").value=="2"?2:1,ctl:$("#c").checked,img});if(!S.words.includes(w))S.words.push(w);admin();save()},
+<p><label><input type="checkbox" id="c" ${w.ctl?"checked":""}>비교용 (평가만 하고 연습하지 않음)</label></p><p><label><input type="checkbox" id="hd" ${w.hid?"checked":""}>숨김 (연습에서 제외)</label></p><p class="w" id="m"></p>${btn("ok","저장","p")}${btn("back","취소","s")}${w.n?btn("del","삭제","s"):""}`,
+{ai:()=>fill(),back:admin,ok:()=>{const n=$("#n").value.trim();if(!n)return $("#m").textContent="단어를 적어 주세요";const hd=$("#hd").checked;if(!hd&&w.hid)w.log=[];w.hid=hd?w.hid||Date.now():0;Object.assign(w,{n,al:$("#al").value.trim(),d:$("#d").value.trim(),g:$("#g").value=="2"?2:1,ctl:$("#c").checked,img});if(!S.words.includes(w))S.words.push(w);admin();save()},
 del:(_,b)=>{if(!armed){armed=true;b.textContent="한 번 더 누르면 삭제";return}S.words=S.words.filter(x=>x!==w);admin();save()}});
 $("#f").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{img=await photo(f);$("#pv").src=img;$("#pv").hidden=false}catch(x){$("#m").textContent="이 사진은 열 수 없어요. 다른 사진을 골라 주세요."}}}
 // ▼ Firebase 설정값을 여기에 넣으면 여러 폰이 같은 자료를 씁니다
