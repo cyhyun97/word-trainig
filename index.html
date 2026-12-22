@@ -58,7 +58,7 @@ beep();later(()=>{const t0=Date.now(),end=t0+20000;let at=0,dead=false;if(h.star
 const go=()=>{if(run!==seq)return;rec=new R();rec.lang="ko-KR";rec.maxAlternatives=5;
 rec.onspeechstart=()=>at=at||Date.now();
 rec.onresult=e=>{const alts=[...e.results[0]].map(a=>a.transcript),keys=[w.n,...(w.al??ALIAS[w.n]??"").split(",")].map(norm).filter(Boolean);
-if(alts.some(a=>keys.some(k=>norm(a).includes(k)))){dead=true;mic(false);show("⭕ 맞아요!");beep(1320,.4);if(h.ok)h.ok((at||Date.now())-t0)}else{show("들린 말: "+alts[0]);if(h.no)h.no(alts[0])}};
+if(alts.some(a=>keys.some(k=>norm(a).includes(k)))){dead=true;mic(false);show("⭕ 맞아요!");chime();if(h.ok)h.ok((at||Date.now())-t0)}else{show("들린 말: "+alts[0]);if(h.no)h.no(alts[0])}};
 rec.onerror=e=>{if(/not-allowed|service|audio/.test(e.error)){dead=true;show("마이크 허용이 필요해요")}};
 rec.onend=()=>{if(run!==seq||dead)return mic(false);if(Date.now()<end)later0();else mic(false)};
 try{rec.start();mic(true)}catch(e){mic(false)}};
@@ -68,9 +68,15 @@ function view(h,acts={}){stopMic();const a=$("#app");a.className="";a.innerHTML=
 const btn=(a,t,c="",i="")=>`<button class="${c}" data-a="${a}" data-i="${i}">${t}</button>`;
 const ready=()=>S.words.filter(w=>w.img);
 const mix=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
-function say(t,then){stopMic();let done=false;const n=seq,next=()=>{if(!done&&n===seq){done=true;if(then)then()}};
-try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="ko-KR";u.rate=.8;u.onend=u.onerror=next;speechSynthesis.speak(u)}catch(e){}
-if(then)later(next,4000)}
+function say(t,then){const wait=$("#mic")?.classList.contains("on");stopMic();const n=seq;let on=false,done=false;
+const tell=m=>{const e=$("#heard")||$("#snd");if(e&&n===seq)e.textContent=m};
+const next=()=>{if(!done&&n===seq){done=true;if(then)then()}};
+const speak=()=>{if(n!==seq)return;try{const y=speechSynthesis;if(y.speaking||y.pending)y.cancel();const u=new SpeechSynthesisUtterance(t),v=y.getVoices().find(v=>/^ko/i.test(v.lang));if(v)u.voice=v;u.lang="ko-KR";u.rate=.8;u.onstart=()=>{on=true;tell("🔊 읽는 중")};u.onend=next;u.onerror=e=>tell("소리 오류: "+e.error);y.resume();y.speak(u)}catch(e){tell("이 화면은 읽어주기를 지원하지 않아요")}};
+const m=$("#mic");if(m){m.className="mic";m.textContent="마이크 꺼짐"}
+wait?setTimeout(speak,400):speak();
+setTimeout(()=>{if(!on)tell("소리가 시작되지 않았어요. 크롬에서 열고 음량을 확인하세요");next()},5000)}
+const SND=[[784,0],[988,.09],[1175,.18],[1568,.27,.5]];
+function chime(){try{ac.resume();SND.forEach(([f,at,l=.35])=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type="triangle";o.frequency.value=f;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.4,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+l);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+l)})}catch(e){}}
 function home(){const n=ready().length,g=k=>ready().filter(w=>!w.ctl&&(!k||w.r===k));
 view(`<h1>단어 연습</h1><p class="w">${warn}</p>${n?"":"<p>먼저 <b>관리</b>에서 사진을 넣어 주세요.</p>"}
 ${["c","b","d"].map(k=>g(k).length?btn("go",`${L[k][0]} 단어 연습 (${g(k).length})`,"p",k):"").join("")}
