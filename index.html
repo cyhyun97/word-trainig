@@ -105,7 +105,7 @@ view(`<h1>${w.n?"단어 고치기":"새 단어"}</h1><label>사진<input type="f
 del:(_,b)=>{if(!armed){armed=true;b.textContent="한 번 더 누르면 삭제";return}S.words=S.words.filter(x=>x!==w);admin();save()}});
 $("#f").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{img=await photo(f);$("#pv").src=img;$("#pv").hidden=false}catch(x){$("#m").textContent="이 사진은 열 수 없어요. 다른 사진을 골라 주세요."}}}
 // ▼ Firebase 설정값을 여기에 넣으면 여러 폰이 같은 자료를 씁니다
-const CFG=null;
+const CFG={apiKey:"AIzaSyCNz1lrMzI49qKojKqdXf02e5N1yvqAnzs",authDomain:"word-training-8ad71.firebaseapp.com",projectId:"word-training-8ad71"};
 let fs,synced={};
 function push(){if(!fs)return;const now={};S.words.forEach(w=>now["words/"+w.id]=JSON.stringify(w));now["app/hist"]=JSON.stringify({list:S.hist});
 const fail=()=>alertLine("인터넷 저장에 실패했어요");
