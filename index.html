@@ -101,17 +101,29 @@ view(`<img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="
 if(!recall)return full();
 view(`<h1>이건 뭘까요?</h1><img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("h","글자 수 힌트")}${btn("help","알려 주세요")}${btn("next","다음","p")}${btn("home","그만하기","s")}`,
 {h:()=>dots(w),help:full,next,home});listen(w,{ok})}
+const RC="6Lfb400uAAAAAHSj1PdKZMxI7OBgC04GSs2K1hpC";
+let model;
+async function getModel(){if(model)return model;const u="https://www.gstatic.com/firebasejs/13.0.0/firebase-";
+const [A,C,G]=await Promise.all([import(u+"app.js"),import(u+"app-check.js"),import(u+"ai.js")]);
+const app=A.getApps().find(a=>a.name==="ai")||A.initializeApp(CFG.appId?CFG:{...CFG,appId:APPID},"ai");
+C.initializeAppCheck(app,{provider:new C.ReCaptchaEnterpriseProvider(RC),isTokenAutoRefreshEnabled:true});
+return model=G.getGenerativeModel(G.getAI(app,{backend:new G.GoogleAIBackend()}),{model:"gemini-4-hydrogen",generationConfig:{responseMimeType:"application/json"}})}
+async function fill(){const n=$("#n").value.trim(),m=$("#m");if(!n)return m.textContent="단어를 먼저 적어 주세요";m.textContent="채우는 중이에요";
+try{const r=await (await getModel()).generateContent(`한국어 낱말: "${n}". 어르신 단어 연습용 JSON {"d":"","al":""} 만 답해. d: 쓰임새를 쉬운 존댓말 한 문장으로, 낱말 자체나 그 일부는 넣지 마. al: 완전히 같은 대상을 가리키는 다른 표기나 동의어만 쉼표로. 상위어, 비슷한 다른 물건은 금지. 없으면 빈 문자열. 사람 이름이면 둘 다 빈 문자열.`);
+const j=JSON.parse(r.response.text());if(!$("#d")||$("#n").value.trim()!==n)return;if(j.d)$("#d").value=j.d;if(j.al)$("#al").value=j.al;m.textContent="확인하고 고친 뒤 저장해 주세요"}
+catch(e){if($("#m"))$("#m").textContent="자동 채우기 실패: "+String(e.message||e).slice(0,160)}}
 function photo(f){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const s=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*s;c.height=im.height*s;c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.8))};im.onerror=no;im.src=u})}
 function admin(){view(`<h1>관리</h1>${btn("home","처음으로","s")}${btn("edit","새 단어 추가","p","")}
 ${S.words.map(w=>`<div class="row">${w.img?`<img src="${w.img}" alt="">`:"<i></i>"}<div>${esc(w.n)}<br><small>${w.g}순위${w.ctl?", 비교용":""}${w.r?", "+L[w.r][0]:""}${w.img?"":", 사진 필요"}</small></div>${btn("edit","고치기","",w.id)}</div>`).join("")}`,{home,edit})}
 function edit(id){const w=S.words.find(x=>x.id===id)||{id:"w"+Date.now(),n:"",d:"",g:1};let img=w.img,armed=false;
 view(`<h1>${w.n?"단어 고치기":"새 단어"}</h1><label>사진<input type="file" accept="image/*" id="f"></label><img class="big" id="pv" alt="선택한 사진" ${img?`src="${img}"`:"hidden"}>
-<label>단어<input id="n" value="${esc(w.n)}"></label><label>같은 답으로 인정할 말 (쉼표로 구분)<input id="al" value="${esc(w.al??ALIAS[w.n]??"")}"></label><label>뜻 설명<textarea id="d" rows="3">${esc(w.d)}</textarea></label><label>순위<input id="g" type="number" min="1" max="2" value="${w.g}"></label>
+<label>단어<input id="n" value="${esc(w.n)}"></label>${btn("ai","✨ 자동 채우기")}<label>같은 답으로 인정할 말 (쉼표로 구분)<input id="al" value="${esc(w.al??ALIAS[w.n]??"")}"></label><label>뜻 설명<textarea id="d" rows="3">${esc(w.d)}</textarea></label><label>순위<input id="g" type="number" min="1" max="2" value="${w.g}"></label>
 <p><label><input type="checkbox" id="c" ${w.ctl?"checked":""}>비교용 (평가만 하고 연습하지 않음)</label></p><p class="w" id="m"></p>${btn("ok","저장","p")}${btn("back","취소","s")}${w.n?btn("del","삭제","s"):""}`,
-{back:admin,ok:()=>{const n=$("#n").value.trim();if(!n)return $("#m").textContent="단어를 적어 주세요";Object.assign(w,{n,al:$("#al").value.trim(),d:$("#d").value.trim(),g:$("#g").value=="2"?2:1,ctl:$("#c").checked,img});if(!S.words.includes(w))S.words.push(w);admin();save()},
+{ai:()=>fill(),back:admin,ok:()=>{const n=$("#n").value.trim();if(!n)return $("#m").textContent="단어를 적어 주세요";Object.assign(w,{n,al:$("#al").value.trim(),d:$("#d").value.trim(),g:$("#g").value=="2"?2:1,ctl:$("#c").checked,img});if(!S.words.includes(w))S.words.push(w);admin();save()},
 del:(_,b)=>{if(!armed){armed=true;b.textContent="한 번 더 누르면 삭제";return}S.words=S.words.filter(x=>x!==w);admin();save()}});
 $("#f").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{img=await photo(f);$("#pv").src=img;$("#pv").hidden=false}catch(x){$("#m").textContent="이 사진은 열 수 없어요. 다른 사진을 골라 주세요."}}}
 // ▼ Firebase 설정값을 여기에 넣으면 여러 폰이 같은 자료를 씁니다
+const APPID="1:815803587053:web:64328af9dba63610e9efe4";
 const CFG={apiKey:"AIzaSyCNz1lrMzI49qKojKqdXf02e5N1yvqAnzs",authDomain:"word-training-8ad71.firebaseapp.com",projectId:"word-training-8ad71"};
 let fs,synced={};
 function push(){if(!fs)return;const now={};S.words.forEach(w=>now["words/"+w.id]=JSON.stringify(w));now["app/hist"]=JSON.stringify({list:S.hist});
