@@ -24,7 +24,15 @@ img.big{display:block;width:100%;height:42vh;object-fit:contain;background:var(-
 #bar{height:10px;background:var(--go);width:100%;margin:8px 0;transform-origin:left}
 .run #bar{animation:t 5s linear forwards}@keyframes t{to{transform:scaleX(0)}}
 .w{color:var(--warn)}.dots{font-size:52px;text-align:center;overflow-wrap:anywhere}#heard{font-weight:800;text-align:center}
+body{font-size:24px}button{font-size:32px;min-height:88px;font-weight:800}button.s{font-size:24px;min-height:60px}
+small{font-size:22px}#heard{font-size:34px}.dots,.name{font-size:68px;font-weight:800}
+.mic{font-size:32px;font-weight:800;text-align:center;padding:16px;border-radius:14px;background:var(--line);margin-top:10px}
+.mic.on{background:var(--warn);color:var(--bg)}img.big{height:38vh}input,textarea{font-size:24px}
+.row button{font-size:22px}
 </style></head><body><main id="app">불러오는 중</main>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-firestore-compat.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -32,40 +40,60 @@ const L={a:["바로 말함",2],b:["늦게 말함",1],c:["설명만 함",1],d:["�
 const seed=[["리모콘","TV를 켜고 채널을 바꿀 때 눌러요",1],["핸드폰","가족에게 전화할 때 써요",1],["국자","국을 그릇에 뜰 때 써요",1],["은행","돈을 찾고 맡기는 곳이에요",1],["지하철","땅속으로 다니는 걸 타요",1],["사과","깎아 먹는 과일이에요",1],["비누","손 씻을 때 거품을 내요",1],["볼펜","글씨를 쓸 때 써요",1],["동전","동그란 쇠로 된 돈이에요",1],["고지서","낼 돈이 적혀서 와요",1],["세탁기","빨래를 해 줘요",2],["밥솥","밥을 지어요",2],["도마","칼질할 때 밑에 받쳐요",2],["양말","발에 신어요",2],["카드","물건값을 낼 때 내밀어요",2]];
 let S={words:seed.map((x,i)=>({id:"s"+i,n:x[0],d:x[1],g:x[2]})),hist:[]},db,canSave=true,warn="";
 function open(){return new Promise((ok,no)=>{const r=indexedDB.open("words",1);r.onupgradeneeded=()=>r.result.createObjectStore("k");r.onsuccess=()=>ok(r.result);r.onerror=no})}
-async function load(){try{db=await open();await new Promise((ok,no)=>{const r=db.transaction("k").objectStore("k").get("s");r.onsuccess=()=>{if(r.result)S=r.result;ok()};r.onerror=no})}catch(e){canSave=false;warn="저장 기능을 쓸 수 없어요. 창을 닫으면 내용이 사라집니다."}home()}
-function save(){if(!canSave)return;try{const t=db.transaction("k","readwrite");t.objectStore("k").put(S,"s");t.onerror=t.onabort=()=>alertLine("저장에 실패했어요")}catch(e){alertLine("저장에 실패했어요")}}
+async function load(){try{db=await open();await new Promise((ok,no)=>{const r=db.transaction("k").objectStore("k").get("s");r.onsuccess=()=>{if(r.result)S=r.result;ok()};r.onerror=no})}catch(e){canSave=false;warn="저장 기능을 쓸 수 없어요. 창을 닫으면 내용이 사라집니다."}start()}
+function save(){push();if(!canSave)return;try{const t=db.transaction("k","readwrite");t.objectStore("k").put(S,"s");t.onerror=t.onabort=()=>alertLine("저장에 실패했어요")}catch(e){alertLine("저장에 실패했어요")}}
 function alertLine(m){$("#app").insertAdjacentHTML("afterbegin",`<p class="w">${m}</p>`)}
 const ALIAS={"리모콘":"리모컨","핸드폰":"휴대폰,휴대전화,전화기","카드":"신용카드","밥솥":"전기밥솥"};
 const norm=s=>s.replace(/[\s.,!?]/g,"");
-let rec;
-function stopMic(){if(rec){rec.onresult=rec.onerror=null;rec.abort();rec=null}}
-function hear(w,done){const R=window.SpeechRecognition||window.webkitSpeechRecognition,show=t=>{const e=$("#heard");if(e)e.textContent=t};const no="이 화면에서는 마이크를 쓸 수 없어요. 가족이 버튼으로 판단해 주세요.";if(!R)return show(no);stopMic();let at=0;try{rec=new R();rec.lang="ko-KR";rec.maxAlternatives=5;rec.onspeechstart=()=>at=at||Date.now();rec.onresult=e=>{const alts=[...e.results[0]].map(a=>a.transcript),keys=[w.n,...(w.al??ALIAS[w.n]??"").split(",")].map(norm).filter(Boolean),ok=alts.some(a=>keys.some(k=>norm(a).includes(k)));show(ok?"⭕ 맞아요!":"들린 말: "+alts[0]);done(ok,alts[0],at||Date.now())};rec.onerror=e=>show(/not-allowed|service/.test(e.error)?no:"잘 안 들렸어요. 마이크를 다시 눌러 주세요.");rec.start();show("듣고 있어요")}catch(e){show(no)}}
+let rec,seq=0,tm,ac;
+addEventListener("click",()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}},true);
+function beep(f=880,l=.25){try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.3;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+l)}catch(e){}}
+function stopMic(){seq++;clearTimeout(tm);if(rec){rec.onresult=rec.onerror=rec.onend=null;rec.abort();rec=null}}
+const later=(f,ms)=>{const n=seq;tm=setTimeout(()=>{if(n===seq)f()},ms)};
+function listen(w,h={}){stopMic();const run=seq,R=window.SpeechRecognition||window.webkitSpeechRecognition;
+const show=t=>{const e=$("#heard");if(e)e.textContent=t},mic=on=>{const e=$("#mic");if(e){e.className=on?"mic on":"mic";e.textContent=on?"🎤 지금 말하세요":"마이크 꺼짐"}};
+if(!R)return show("마이크를 쓸 수 없어요. 크롬에서 열어 주세요.");
+beep();later(()=>{const t0=Date.now(),end=t0+20000;let at=0,dead=false;if(h.start)h.start(t0);
+const go=()=>{if(run!==seq)return;rec=new R();rec.lang="ko-KR";rec.maxAlternatives=5;
+rec.onspeechstart=()=>at=at||Date.now();
+rec.onresult=e=>{const alts=[...e.results[0]].map(a=>a.transcript),keys=[w.n,...(w.al??ALIAS[w.n]??"").split(",")].map(norm).filter(Boolean);
+if(alts.some(a=>keys.some(k=>norm(a).includes(k)))){dead=true;mic(false);show("⭕ 맞아요!");beep(1320,.4);if(h.ok)h.ok((at||Date.now())-t0)}else{show("들린 말: "+alts[0]);if(h.no)h.no(alts[0])}};
+rec.onerror=e=>{if(/not-allowed|service|audio/.test(e.error)){dead=true;show("마이크 허용이 필요해요")}};
+rec.onend=()=>{if(run!==seq||dead)return mic(false);if(Date.now()<end)later0();else mic(false)};
+try{rec.start();mic(true)}catch(e){mic(false)}};
+const later0=()=>setTimeout(go,300);go()},450)}
 const dots=w=>{const e=$("#dots");e.textContent=[...w.n.replace(/\s/g,"")].map(()=>"○").join(" ")};
 function view(h,acts={}){stopMic();const a=$("#app");a.className="";a.innerHTML=h;a.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>acts[b.dataset.a](b.dataset.i,b));scrollTo(0,0)}
 const btn=(a,t,c="",i="")=>`<button class="${c}" data-a="${a}" data-i="${i}">${t}</button>`;
 const ready=()=>S.words.filter(w=>w.img);
 const mix=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
-function say(t){stopMic();const fail=()=>{const e=$("#m");if(e)e.textContent="이 화면에서는 소리를 낼 수 없어요. 가족이 읽어 주세요."};try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="ko-KR";u.rate=.8;let on=false;u.onstart=()=>on=true;speechSynthesis.speak(u);setTimeout(()=>{if(!on)fail()},2500)}catch(e){fail()}}
+function say(t,then){stopMic();let done=false;const n=seq,next=()=>{if(!done&&n===seq){done=true;if(then)then()}};
+try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="ko-KR";u.rate=.8;u.onend=u.onerror=next;speechSynthesis.speak(u)}catch(e){}
+if(then)later(next,4000)}
 function home(){const n=ready().length,g=k=>ready().filter(w=>!w.ctl&&(!k||w.r===k));
 view(`<h1>단어 연습</h1><p class="w">${warn}</p>${n?"":"<p>먼저 <b>관리</b>에서 사진을 넣어 주세요.</p>"}
 ${["c","b","d"].map(k=>g(k).length?btn("go",`${L[k][0]} 단어 연습 (${g(k).length})`,"p",k):"").join("")}
 ${g().length?btn("go","전체에서 5개 연습","",""):""}${n?btn("test",`평가하기 (${n}개)`):""}${btn("rec","기록","s")}${btn("adm","관리","s")}`,
 {go:k=>practice(mix(g(k)).slice(0,5)),test:()=>test(mix(ready()),0,[]),rec:records,adm:admin})}
-function test(q,i,res){if(i>=q.length)return finish(res);const w=q[i];
-view(`<small>평가 ${i+1} / ${q.length}. 힌트를 주지 마세요.</small><img class="big" src="${w.img}" alt="연습 사진"><div id="bar"></div><p id="heard"></p>${btn("mic","🎤 다시 듣기","s")}<input id="other" placeholder="대신 말한 단어 (있으면)">
-${btn("ok","이름을 말함","p")}${btn("c","설명만 함")}${btn("d","대답 못함")}${btn("stop","그만하기","s")}`,
-{mic:()=>listen(),ok:()=>mark((said||Date.now())-t<=5000?"a":"b"),c:()=>mark("c"),d:()=>mark("d"),stop:home});
-$("#app").className="run";const t=Date.now();let said=0;const listen=()=>hear(w,(ok,text,at)=>{if(ok)said=said||at;else $("#other").value=text});listen();
-function mark(k){res.push({id:w.id,n:w.n,k,o:$("#other").value.trim(),ctl:!!w.ctl});test(q,i+1,res)}}
+function test(q,i,res){if(i>=q.length)return finish(res);const w=q[i];let t0=0,done=false;
+view(`<small>${i+1} / ${q.length}</small><img class="big" src="${w.img}" alt="연습 사진"><div id="bar"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("ok","이름을 말함","p")}${btn("c","설명만 함")}${btn("d","대답 못함")}<input id="other" placeholder="대신 말한 단어">${btn("stop","그만하기","s")}`,
+{ok:()=>mark(t0&&Date.now()-t0>5000?"b":"a"),c:()=>mark("c"),d:()=>mark("d"),stop:home});
+listen(w,{start:t=>{t0=t;$("#app").className="run"},no:x=>$("#other").value=x,ok:ms=>{const k=ms<=5000?"a":"b";done=true;push1(k);later(()=>test(q,i+1,res),1800)}});
+function push1(k){res.push({id:w.id,n:w.n,k,o:$("#other").value.trim(),ctl:!!w.ctl})}
+function mark(k){if(done)return;done=true;push1(k);test(q,i+1,res)}}
 function finish(res){res.forEach(r=>{const w=S.words.find(x=>x.id===r.id);if(w)w.r=r.k});S.hist.unshift({d:new Date().toLocaleDateString("ko-KR"),res});save();records()}
 function sum(a){return a.length?`${a.reduce((s,r)=>s+L[r.k][1],0)} / ${a.length*2}점`:"없음"}
 function records(){view(`<h1>기록</h1>${S.hist.map(h=>`<p><b>${h.d}</b><br>연습 단어 ${sum(h.res.filter(r=>!r.ctl))}<br>비교 단어 ${sum(h.res.filter(r=>r.ctl))}</p>${Object.keys(L).map(k=>{const x=h.res.filter(r=>r.k===k);return x.length?`<p><small>${L[k][0]}: ${x.map(r=>esc(r.n)+(r.o?` (→${esc(r.o)})`:"")).join(", ")}</small></p>`:""}).join("")}<hr>`).join("")||"<p>아직 평가 기록이 없어요.</p>"}${btn("home","처음으로","p")}`,{home})}
 function practice(list){const q=[];for(let i=0;i<list.length;i+=3){const c=list.slice(i,i+3);c.forEach(w=>q.push([w,0]));mix(c).forEach(w=>q.push([w,1]))}step(q,0)}
 function step(q,i){if(i>=q.length)return view(`<h1>오늘 연습을 마쳤어요</h1><p>수고하셨어요.</p>${btn("home","처음으로","p")}`,{home});
 const [w,recall]=q[i];const next=()=>step(q,i+1);
-const full=()=>{view(`<img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><p class="w" id="m"></p>${btn("h","글자 수 힌트")}${btn("t","글자 보기")}${btn("n","이름 듣기")}${btn("x","설명 듣기")}${btn("next","따라 말했어요","p")}${btn("home","그만하기","s")}`,{h:()=>dots(w),t:()=>$("#dots").textContent=w.n,n:()=>say(w.n),x:()=>say(w.d),next,home})};
+const ok=()=>{$("#dots").textContent=w.n;later(next,2200)};
+const full=()=>{const hear=()=>listen(w,{ok});
+view(`<img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><div id="mic" class="mic">듣고 따라 하세요</div><p id="heard"></p>${btn("h","글자 수 힌트")}${btn("t","글자 보기")}${btn("n","이름 듣기")}${btn("x","설명 듣기")}${btn("next","다음","p")}${btn("home","그만하기","s")}`,
+{h:()=>dots(w),t:()=>$("#dots").textContent=w.n,n:()=>say(w.n,hear),x:()=>say(w.d,hear),next,home});say(w.n,hear)};
 if(!recall)return full();
-view(`<h1>이건 뭘까요?</h1><img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><p id="heard"></p>${btn("mic","🎤 다시 듣기","s")}${btn("h","글자 수 힌트")}${btn("next","말했어요","p")}${btn("help","알려 주세요")}${btn("home","그만하기","s")}`,{next:()=>{view(`<div class="name">${esc(w.n)}</div>${btn("next","다음","p")}`,{next});say(w.n)},help:full,home,h:()=>dots(w),mic:()=>hear(w,()=>{})});hear(w,()=>{})}
+view(`<h1>이건 뭘까요?</h1><img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("h","글자 수 힌트")}${btn("help","알려 주세요")}${btn("next","다음","p")}${btn("home","그만하기","s")}`,
+{h:()=>dots(w),help:full,next,home});listen(w,{ok})}
 function photo(f){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const s=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*s;c.height=im.height*s;c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.8))};im.onerror=no;im.src=u})}
 function admin(){view(`<h1>관리</h1>${btn("home","처음으로","s")}${btn("edit","새 단어 추가","p","")}
 ${S.words.map(w=>`<div class="row">${w.img?`<img src="${w.img}" alt="">`:"<i></i>"}<div>${esc(w.n)}<br><small>${w.g}순위${w.ctl?", 비교용":""}${w.r?", "+L[w.r][0]:""}${w.img?"":", 사진 필요"}</small></div>${btn("edit","고치기","",w.id)}</div>`).join("")}`,{home,edit})}
@@ -76,5 +104,17 @@ view(`<h1>${w.n?"단어 고치기":"새 단어"}</h1><label>사진<input type="f
 {back:admin,ok:()=>{const n=$("#n").value.trim();if(!n)return $("#m").textContent="단어를 적어 주세요";Object.assign(w,{n,al:$("#al").value.trim(),d:$("#d").value.trim(),g:$("#g").value=="2"?2:1,ctl:$("#c").checked,img});if(!S.words.includes(w))S.words.push(w);admin();save()},
 del:(_,b)=>{if(!armed){armed=true;b.textContent="한 번 더 누르면 삭제";return}S.words=S.words.filter(x=>x!==w);admin();save()}});
 $("#f").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{img=await photo(f);$("#pv").src=img;$("#pv").hidden=false}catch(x){$("#m").textContent="이 사진은 열 수 없어요. 다른 사진을 골라 주세요."}}}
+// ▼ Firebase 설정값을 여기에 넣으면 여러 폰이 같은 자료를 씁니다
+const CFG=null;
+let fs,synced={};
+function push(){if(!fs)return;const now={};S.words.forEach(w=>now["words/"+w.id]=JSON.stringify(w));now["app/hist"]=JSON.stringify({list:S.hist});
+const fail=()=>alertLine("인터넷 저장에 실패했어요");
+for(const k in now)if(synced[k]!==now[k])fs.doc(k).set(JSON.parse(now[k])).catch(fail);
+for(const k in synced)if(!(k in now))fs.doc(k).delete().catch(fail);synced=now}
+async function pull(){try{const q=await fs.collection("words").get(),h=await fs.doc("app/hist").get();
+if(!q.empty){S.words=q.docs.map(d=>d.data());S.hist=h.exists?h.data().list:[];synced={};S.words.forEach(w=>synced["words/"+w.id]=JSON.stringify(w));synced["app/hist"]=JSON.stringify({list:S.hist});save()}else if(S.words.some(w=>w.img))push()}catch(e){warn="인터넷 자료를 못 불러왔어요. 이 폰의 자료를 씁니다.";fs=null}home()}
+function start(){if(!CFG||!window.firebase)return home();firebase.initializeApp(CFG);const auth=firebase.auth();
+auth.onAuthStateChanged(u=>{if(u){fs=firebase.firestore();return pull()}
+view(`<h1>가족 로그인</h1><input id="em" type="email" placeholder="이메일"><input id="pw" type="password" placeholder="비밀번호"><p class="w" id="m"></p>${btn("in","로그인","p")}`,{in:()=>auth.signInWithEmailAndPassword($("#em").value.trim(),$("#pw").value).catch(()=>$("#m").textContent="로그인하지 못했어요")})})}
 load();
 </script></body></html>
