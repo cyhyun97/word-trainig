@@ -30,6 +30,7 @@ small{font-size:22px}#heard{font-size:34px}.dots,.name{font-size:68px;font-weigh
 .mic{font-size:32px;font-weight:800;text-align:center;padding:16px;border-radius:14px;background:var(--line);margin-top:10px}
 .mic.on{background:var(--warn);color:var(--bg)}img.big{height:38vh}input,textarea{font-size:24px}
 .row button{font-size:22px}
+#bar{display:none}
 </style></head><body><main id="app">불러오는 중</main>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-auth-compat.js"></script>
@@ -58,7 +59,7 @@ beep();later(()=>{const t0=Date.now(),end=t0+20000;let at=0,dead=false;if(h.star
 const go=()=>{if(run!==seq)return;rec=new R();rec.lang="ko-KR";rec.maxAlternatives=5;
 rec.onspeechstart=()=>at=at||Date.now();
 rec.onresult=e=>{const alts=[...e.results[0]].map(a=>a.transcript),keys=[w.n,...(w.al??ALIAS[w.n]??"").split(",")].map(norm).filter(Boolean);
-if(alts.some(a=>keys.some(k=>norm(a).includes(k)))){dead=true;mic(false);show("⭕ 맞아요!");chime();if(h.ok)h.ok((at||Date.now())-t0)}else{show("들린 말: "+alts[0]);if(h.no)h.no(alts[0])}};
+if(alts.some(a=>keys.some(k=>norm(a).includes(k)))){dead=true;mic(false);show("⭕ 맞아요!");chime();if(h.ok)h.ok((at||Date.now())-t0)}else{show("천천히 하셔도 괜찮아요");if(h.no)h.no(alts[0])}};
 rec.onerror=e=>{if(/not-allowed|service|audio/.test(e.error)){dead=true;show("마이크 허용이 필요해요")}};
 rec.onend=()=>{if(run!==seq||dead)return mic(false);if(Date.now()<end)later0();else mic(false)};
 try{rec.start();mic(true)}catch(e){mic(false)}};
@@ -86,26 +87,26 @@ if(w.log.length>=5&&w.log.filter(x=>x.o).length/w.log.length>=.9)w.hid=Date.now(
 function home(){const n=ready().length,g=k=>ready().filter(w=>!w.ctl&&!w.hid&&(!k||w.r===k));
 view(`<h1>단어 연습</h1><p class="w">${warn}</p>${n?"":"<p>먼저 <b>관리</b>에서 사진을 넣어 주세요.</p>"}
 ${["c","b","d"].map(k=>g(k).length?btn("go",`${L[k][0]} 단어 연습 (${g(k).length})`,"p",k):"").join("")}
-${g().length?btn("go","전체에서 5개 연습","",""):""}${n?btn("test",`평가하기 (${n}개)`):""}${due().length?btn("rv",`숨긴 단어 확인 (${due().length}개)`):""}${inst?btn("inst","📲 앱 설치","p"):""}${btn("rec","기록","s")}${btn("adm","관리","s")}`,
-{go:k=>practice(mix(g(k)).slice(0,5)),test:()=>{review=false;test(mix(ready()),0,[])},rv:()=>{review=true;test(mix(due()),0,[])},rec:records,adm:admin,inst:async()=>{inst.prompt();inst=null;home()}})}
-function test(q,i,res){if(i>=q.length)return finish(res);const w=q[i];let t0=0,done=false;
+${g().length?btn("go","전체에서 5개 연습","",""):""}${n?btn("test",`평가하기 (${Math.min(n,10)}개)`):""}${due().length?btn("rv",`숨긴 단어 확인 (${due().length}개)`):""}${inst?btn("inst","📲 앱 설치","p"):""}${btn("rec","기록","s")}${btn("adm","관리","s")}`,
+{go:k=>practice(mix(g(k)).slice(0,5)),test:()=>{review=false;test(mix(mix(ready()).sort((a,b)=>(a.seen||0)-(b.seen||0)).slice(0,10)),0,[])},rv:()=>{review=true;test(mix(due()),0,[])},rec:records,adm:admin,inst:async()=>{inst.prompt();inst=null;home()}})}
+function test(q,i,res){if(i>=q.length)return finish(res);const w=q[i];let t0=0,done=false,said="";
 view(`<small>${i+1} / ${q.length}</small><img class="big" src="${w.img}" alt="연습 사진"><div id="bar"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("ok","이름을 말함","p")}${btn("c","설명만 함")}${btn("d","대답 못함")}<input id="other" placeholder="대신 말한 단어">${btn("stop","그만하기","s")}`,
 {ok:()=>mark(t0&&Date.now()-t0>5000?"b":"a"),c:()=>mark("c"),d:()=>mark("d"),stop:home});
-listen(w,{start:t=>{t0=t;$("#app").className="run"},no:x=>$("#other").value=x,ok:ms=>{const k=ms<=5000?"a":"b";done=true;push1(k);later(()=>test(q,i+1,res),1800)}});
-function push1(k){res.push({id:w.id,n:w.n,k,o:$("#other").value.trim(),ctl:!!w.ctl})}
+listen(w,{start:t=>{t0=t;$("#app").className="run"},no:x=>said=x,ok:ms=>{const k=ms<=5000?"a":"b";done=true;push1(k);later(()=>test(q,i+1,res),1800)}});
+function push1(k){res.push({id:w.id,n:w.n,k,o:$("#other").value.trim()||(k>"b"?said:""),ctl:!!w.ctl})}
 function mark(k){if(done)return;done=true;push1(k);test(q,i+1,res)}}
-function finish(res){res.forEach(r=>{const w=S.words.find(x=>x.id===r.id);if(w){w.r=r.k;judge(r.id,r.k==="a")}});if(!review)S.hist.unshift({d:new Date().toLocaleDateString("ko-KR"),res});save();records()}
+function finish(res){res.forEach(r=>{const w=S.words.find(x=>x.id===r.id);if(w){w.seen=Date.now();w.r=r.k;judge(r.id,r.k==="a")}});if(!review)S.hist.unshift({d:new Date().toLocaleDateString("ko-KR"),res});save();view(`<h1>수고하셨어요</h1><p>오늘도 잘하셨어요.</p>${btn("home","처음으로","p")}`,{home})}
 function sum(a){return a.length?`${a.reduce((s,r)=>s+L[r.k][1],0)} / ${a.length*2}점`:"없음"}
 function records(){view(`<h1>기록</h1>${S.hist.map(h=>`<p><b>${h.d}</b><br>연습 단어 ${sum(h.res.filter(r=>!r.ctl))}<br>비교 단어 ${sum(h.res.filter(r=>r.ctl))}</p>${Object.keys(L).map(k=>{const x=h.res.filter(r=>r.k===k);return x.length?`<p><small>${L[k][0]}: ${x.map(r=>esc(r.n)+(r.o?` (→${esc(r.o)})`:"")).join(", ")}</small></p>`:""}).join("")}<hr>`).join("")||"<p>아직 평가 기록이 없어요.</p>"}${btn("home","처음으로","p")}`,{home})}
-function practice(list){const q=[];for(let i=0;i<list.length;i+=3){const c=list.slice(i,i+3);c.forEach(w=>q.push([w,0]));mix(c).forEach(w=>q.push([w,1]))}step(q,0)}
-function step(q,i){if(i>=q.length)return view(`<h1>오늘 연습을 마쳤어요</h1><p>수고하셨어요.</p>${btn("home","처음으로","p")}`,{home});
+function practice(list){const q=[];for(let i=0;i<list.length;i+=3){const c=list.slice(i,i+3);c.forEach(w=>q.push([w,0]));mix(c).forEach(w=>q.push([w,1]))}const e=mix(ready().filter(w=>w.r==="a"&&!list.includes(w)));if(e[0])q.unshift([e[0],1]);if(e[1])q.push([e[1],1]);step(q,0)}
+function step(q,i){if(i>=q.length)return view(`<h1>오늘 연습을 마쳤어요</h1><p>수고하셨어요.</p><p>💬 ${q.length?esc(q[0][0].n):""} 이야기를 해 볼까요? 언제, 누구와 쓰셨어요?</p><p>🏠 오늘 본 것 하나를 집에서 찾아보세요.</p>${btn("home","처음으로","p")}`,{home});
 const [w,recall]=q[i];const next=()=>step(q,i+1);
 const ok=()=>{$("#dots").textContent=w.n;later(next,2200)};
 const full=()=>{const hear=()=>listen(w,{ok});
-view(`<img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("h","글자 수 힌트")}${btn("t","글자 보기")}${btn("n","이름 듣기")}${btn("x","설명 듣기")}${btn("next","다음","p")}${btn("home","그만하기","s")}`,
-{h:()=>dots(w),t:()=>$("#dots").textContent=w.n,n:()=>say(w.n,hear),x:()=>say(w.d,hear),next,home});hear()};
+view(`<img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><p>어디에 써요? 어떻게 생겼어요?</p><div id="mic" class="mic">듣고 따라 하세요</div><p id="heard"></p>${btn("n","이름 듣기")}${btn("x","설명 듣기")}${btn("next","다음","p")}${btn("home","그만하기","s")}`,
+{n:()=>say(w.n,hear),x:()=>say(w.d,hear),next,home});$("#dots").textContent=w.n;say(w.n,hear)};
 if(!recall)return full();
-view(`<h1>이건 뭘까요?</h1><img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("h","글자 수 힌트")}${btn("help","알려 주세요")}${btn("next","다음","p")}${btn("home","그만하기","s")}`,
+view(`<h1>이건 뭘까요?</h1><p>어디에 써요? 어떻게 생겼어요?</p><img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("h","글자 수 힌트")}${btn("help","알려 주세요")}${btn("next","다음","p")}${btn("home","그만하기","s")}`,
 {h:()=>dots(w),help:full,next,home});listen(w,{ok})}
 const RC="6Lfb400uAAAAAHSj1PdKZMxI7OBgC04GSs2K1hpC";
 let model;
