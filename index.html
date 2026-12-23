@@ -88,7 +88,7 @@ function home(){const n=ready().length,g=k=>ready().filter(w=>!w.ctl&&!w.hid&&(!
 view(`<h1>단어 연습</h1><p class="w">${warn}</p>${n?"":"<p>먼저 <b>관리</b>에서 사진을 넣어 주세요.</p>"}
 ${["c","b","d"].map(k=>g(k).length?btn("go",`${L[k][0]} 단어 연습 (${g(k).length})`,"p",k):"").join("")}
 ${g().length?btn("go","전체에서 5개 연습","",""):""}${n?btn("test",`평가하기 (${Math.min(n,10)}개)`):""}${due().length?btn("rv",`숨긴 단어 확인 (${due().length}개)`):""}${inst?btn("inst","📲 앱 설치","p"):""}${btn("rec","기록","s")}${btn("adm","관리","s")}`,
-{go:k=>practice(mix(g(k)).slice(0,5)),test:()=>{review=false;test(mix(mix(ready()).sort((a,b)=>(a.seen||0)-(b.seen||0)).slice(0,10)),0,[])},rv:()=>{review=true;test(mix(due()),0,[])},rec:records,adm:admin,inst:async()=>{inst.prompt();inst=null;home()}})}
+{go:k=>practice(mix(g(k)).slice(0,5)),test:()=>{review=false;test(mix(mix(ready()).sort((a,b)=>(a.seen||0)-(b.seen||0)).slice(0,10)),0,[])},rv:()=>{review=true;test(mix(due()),0,[])},rec:()=>records("d"),adm:admin,inst:async()=>{inst.prompt();inst=null;home()}})}
 function test(q,i,res){if(i>=q.length)return finish(res);const w=q[i];let t0=0,done=false,said="";
 view(`<small>${i+1} / ${q.length}</small><img class="big" src="${w.img}" alt="연습 사진"><div id="bar"></div><div id="mic" class="mic">잠시만요</div><p id="heard"></p>${btn("ok","이름을 말함","p")}${btn("c","설명만 함")}${btn("d","대답 못함")}<input id="other" placeholder="대신 말한 단어">${btn("stop","그만하기","s")}`,
 {ok:()=>mark(t0&&Date.now()-t0>5000?"b":"a"),c:()=>mark("c"),d:()=>mark("d"),stop:home});
@@ -97,11 +97,23 @@ function push1(k){res.push({id:w.id,n:w.n,k,o:$("#other").value.trim()||(k>"b"?s
 function mark(k){if(done)return;done=true;push1(k);test(q,i+1,res)}}
 function finish(res){res.forEach(r=>{const w=S.words.find(x=>x.id===r.id);if(w){w.seen=Date.now();w.r=r.k;judge(r.id,r.k==="a")}});if(!review)S.hist.unshift({d:new Date().toLocaleDateString("ko-KR"),res});save();view(`<h1>수고하셨어요</h1><p>오늘도 잘하셨어요.</p>${btn("home","처음으로","p")}`,{home})}
 function sum(a){return a.length?`${a.reduce((s,r)=>s+L[r.k][1],0)} / ${a.length*2}점`:"없음"}
-function records(){view(`<h1>기록</h1>${S.hist.map(h=>`<p><b>${h.d}</b><br>연습 단어 ${sum(h.res.filter(r=>!r.ctl))}<br>비교 단어 ${sum(h.res.filter(r=>r.ctl))}</p>${Object.keys(L).map(k=>{const x=h.res.filter(r=>r.k===k);return x.length?`<p><small>${L[k][0]}: ${x.map(r=>esc(r.n)+(r.o?` (→${esc(r.o)})`:"")).join(", ")}</small></p>`:""}).join("")}<hr>`).join("")||"<p>아직 평가 기록이 없어요.</p>"}${btn("home","처음으로","p")}`,{home})}
-function practice(list){const q=[];for(let i=0;i<list.length;i+=3){const c=list.slice(i,i+3);c.forEach(w=>q.push([w,0]));mix(c).forEach(w=>q.push([w,1]))}const e=mix(ready().filter(w=>w.r==="a"&&!list.includes(w)));if(e[0])q.unshift([e[0],1]);if(e[1])q.push([e[1],1]);step(q,0)}
+const key=t=>new Date(t).toLocaleDateString("sv-SE");
+let last=0;
+function count(f){const k=key(Date.now());S.days=S.days||{};const d=S.days[k]=S.days[k]||{};
+for(const x in f)d[x]=(d[x]||0)+f[x];save();
+if(fs){const u={};for(const x in f)u[x]=firebase.firestore.FieldValue.increment(f[x]);fs.doc("days/"+k).set(u,{merge:true}).catch(()=>{})}}
+function spent(){const n=Date.now(),t=last?Math.min(60,Math.round((n-last)/1000)):0;last=n;return t}
+const bar=p=>`<div style="height:16px;background:var(--line);border-radius:8px"><div style="height:16px;width:${p}%;background:var(--go);border-radius:8px"></div></div>`;
+const pct=a=>a.length?Math.round(a.reduce((x,r)=>x+L[r.k][1],0)/a.length/2*100):null;
+function records(tab){const D=S.days||{};let h="";
+if(tab!=="t"){const days=[...Array(30)].map((_,i)=>key(Date.now()-i*864e5));
+h=`<p><b>최근 7일 중 ${days.slice(0,7).filter(k=>D[k]?.c).length}일 연습</b></p>`+days.map(k=>{const d=D[k];return `<p>${k.slice(5)} ${d?.c?`✅ 카드 ${d.c}장, 약 ${Math.max(1,Math.round((d.t||0)/60))}분${d.r?`, 떠올리기 인식 ${d.ok||0}/${d.r}`:""}`:"<small>기록 없음</small>"}</p>`}).join("")}
+else h=S.hist.map(t=>{const a=t.res.filter(r=>!r.ctl),b=t.res.filter(r=>r.ctl);return `<p><b>${t.d}</b></p>${a.length?`<small>연습 단어 ${pct(a)}% (${a.length}개)</small>${bar(pct(a))}`:""}${b.length?`<small>비교 단어 ${pct(b)}% (${b.length}개)</small>${bar(pct(b))}`:""}${Object.keys(L).map(k=>{const x=t.res.filter(r=>r.k===k);return x.length?`<p><small>${L[k][0]}: ${x.map(r=>esc(r.n)+(r.o?` (→${esc(r.o)})`:"")).join(", ")}</small></p>`:""}).join("")}<hr>`}).join("")||"<p>아직 평가 기록이 없어요.</p>";
+view(`<h1>${tab==="t"?"평가 추이":"학습 기록"}</h1>${btn("d","학습 기록",tab!=="t"?"p":"s")}${btn("t","평가 추이",tab==="t"?"p":"s")}${h}${btn("home","처음으로","s")}`,{d:()=>records("d"),t:()=>records("t"),home})}
+function practice(list){last=Date.now();const q=[];for(let i=0;i<list.length;i+=3){const c=list.slice(i,i+3);c.forEach(w=>q.push([w,0]));mix(c).forEach(w=>q.push([w,1]))}const e=mix(ready().filter(w=>w.r==="a"&&!list.includes(w)));if(e[0])q.unshift([e[0],1]);if(e[1])q.push([e[1],1]);step(q,0)}
 function step(q,i){if(i>=q.length)return view(`<h1>오늘 연습을 마쳤어요</h1><p>수고하셨어요.</p><p>💬 ${q.length?esc(q[0][0].n):""} 이야기를 해 볼까요? 언제, 누구와 쓰셨어요?</p><p>🏠 오늘 본 것 하나를 집에서 찾아보세요.</p>${btn("home","처음으로","p")}`,{home});
-const [w,recall]=q[i];const next=()=>step(q,i+1);
-const ok=()=>{$("#dots").textContent=w.n;later(next,2200)};
+const [w,recall]=q[i];let got=false;const next=()=>{count({c:1,t:spent(),r:recall?1:0,ok:got?1:0});step(q,i+1)};
+const ok=()=>{got=true;$("#dots").textContent=w.n;later(next,2200)};
 const full=()=>{const hear=()=>listen(w,{ok});
 view(`<img class="big" src="${w.img}" alt="연습 사진"><div class="dots" id="dots"></div><p>어디에 써요? 어떻게 생겼어요?</p><div id="mic" class="mic">듣고 따라 하세요</div><p id="heard"></p>${btn("n","이름 듣기")}${btn("x","설명 듣기")}${btn("next","다음","p")}${btn("home","그만하기","s")}`,
 {n:()=>say(w.n,hear),x:()=>say(w.d,hear),next,home});$("#dots").textContent=w.n;say(w.n,hear)};
@@ -136,9 +148,10 @@ let fs,synced={};
 function push(){if(!fs)return;const now={};S.words.forEach(w=>now["words/"+w.id]=JSON.stringify(w));now["app/hist"]=JSON.stringify({list:S.hist});
 const fail=()=>alertLine("인터넷 저장에 실패했어요");
 for(const k in now)if(synced[k]!==now[k])fs.doc(k).set(JSON.parse(now[k])).catch(fail);
-for(const k in synced)if(!(k in now))fs.doc(k).delete().catch(fail);synced=now}
+for(const k in synced)if(!(k in now))fs.doc(k).delete().catch(fail);synced=now;try{localStorage.known=JSON.stringify(S.words.map(w=>w.id))}catch(e){}}
 async function pull(){try{const q=await fs.collection("words").get(),h=await fs.doc("app/hist").get();
-if(!q.empty){S.words=q.docs.map(d=>d.data());S.hist=h.exists?h.data().list:[];synced={};S.words.forEach(w=>synced["words/"+w.id]=JSON.stringify(w));synced["app/hist"]=JSON.stringify({list:S.hist});save()}else if(S.words.some(w=>w.img))push()}catch(e){warn="인터넷 자료를 못 불러왔어요. 이 폰의 자료를 씁니다.";fs=null}home()}
+const dq=await fs.collection("days").get();S.days=S.days||{};dq.docs.forEach(d=>S.days[d.id]=d.data());
+if(!q.empty){const mine=S.words.filter(w=>w.img);let known=[];try{known=JSON.parse(localStorage.known||"[]")}catch(e){}S.words=q.docs.map(d=>d.data());const extra=[];mine.forEach(m=>{const c=S.words.find(w=>w.id===m.id);if(!c){if(!known.includes(m.id))extra.push(m)}else if(!c.img){c.img=m.img;extra.push(c)}});extra.forEach(w=>{if(!S.words.includes(w))S.words.push(w)});S.hist=h.exists?h.data().list:[];synced={};S.words.forEach(w=>synced["words/"+w.id]=JSON.stringify(w));synced["app/hist"]=JSON.stringify({list:S.hist});extra.forEach(w=>delete synced["words/"+w.id]);save()}else if(S.words.some(w=>w.img))push()}catch(e){warn="인터넷 자료를 못 불러왔어요. 이 폰의 자료를 씁니다.";fs=null}home()}
 function start(){if(!CFG||!window.firebase)return home();firebase.initializeApp(CFG);const auth=firebase.auth();
 auth.onAuthStateChanged(u=>{if(u){fs=firebase.firestore();return pull()}
 view(`<h1>가족 로그인</h1><input id="em" type="email" placeholder="이메일"><input id="pw" type="password" placeholder="비밀번호"><p class="w" id="m"></p>${btn("in","로그인","p")}`,{in:()=>auth.signInWithEmailAndPassword($("#em").value.trim(),$("#pw").value).catch(()=>$("#m").textContent="로그인하지 못했어요")})})}
